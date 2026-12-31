@@ -20,9 +20,8 @@ const (
 )
 
 type Network struct {
-	Name        string
-	StatusURL   string
-	ArchivalDNS string
+	Name      string
+	StatusURL string
 }
 
 type NetworkUtils struct{}
@@ -31,21 +30,18 @@ func (nu NetworkUtils) NewNetwork(name string) (Network, error) {
 	switch name {
 	case testNet:
 		return Network{
-			Name:        testNet,
-			StatusURL:   "https://testnet-api.voi.nodely.io/v2/status",
-			ArchivalDNS: "voitest.testnet-voi.network",
+			Name:      testNet,
+			StatusURL: "https://testnet-api.voi.nodely.io/v2/status",
 		}, nil
 	case betaNet:
 		return Network{
-			Name:        betaNet,
-			StatusURL:   "https://betanet-api.voi.nodely.io/v2/status",
-			ArchivalDNS: "voibeta.betanet-voi.network",
+			Name:      betaNet,
+			StatusURL: "https://betanet-api.voi.nodely.io/v2/status",
 		}, nil
 	case mainNet:
 		return Network{
-			Name:        mainNet,
-			StatusURL:   "https://mainnet-api.voi.nodely.dev/v2/status",
-			ArchivalDNS: "voimain.mainnet-voi.network",
+			Name:      mainNet,
+			StatusURL: "https://mainnet-api.voi.nodely.dev/v2/status",
 		}, nil
 	default:
 		return Network{}, fmt.Errorf("unsupported network: %s", name)

@@ -15,7 +15,6 @@ const (
 	algodLogConfigDefault = "/algod/configuration/logging.config"
 	algodCmd              = "/node/bin/algod"
 	catchupCmd            = "/node/bin/catch-catchpoint"
-	goalCmd               = "/node/bin/goal"
 )
 
 var network string
@@ -65,58 +64,46 @@ func main() {
 	cu.HandleConfiguration(genesisUrlSet, genesisURL, network, profile, overwriteConfig, algodDataDir)
 
 	pu := utils.ProcessUtils{}
-	var done <-chan error
 
 	envCatchup := os.Getenv(envCatchupVar)
-	if profile == "archiver" && envCatchup != "0" {
-		predefinedNetwork, err := nu.NewNetwork(network)
+	telemetryName, telemetrySet := nu.GetTelemetryNameFromEnv()
+
+	if profile == "participation" {
+		err := fu.SetTelemetryState(algodLogConfig, telemetryName, telemetrySet)
 		if err != nil {
-			log.Fatalf("Error: %v", err)
-		}
-		niou := utils.NetworkIOUtils{}
-		srvRecords, err := niou.LookupSRVRecords(predefinedNetwork)
-		if err != nil {
-			log.Fatalf("Error: %v", err)
+			log.Fatalf("Failed to set telemetry state: %v", err)
 		}
 
-		log.Printf("Catching up using direct archiver connection to %s: ", srvRecords[0])
-		done = pu.StartProcess(goalCmd, "node", "start", "-d", algodDataDir, "-p", srvRecords[0])
-	} else {
-		telemetryName, telemetrySet := nu.GetTelemetryNameFromEnv()
+		log.Printf("Telemetry %s. Telemetry Name: %s", map[bool]string{true: "enabled", false: "disabled"}[telemetrySet], telemetryName)
+	}
 
-		if profile == "participation" {
-			err := fu.SetTelemetryState(algodLogConfig, telemetryName, telemetrySet)
-			if err != nil {
-				log.Fatalf("Failed to set telemetry state: %v", err)
+	// Never pin algod to a single peer with -p: that turns off DNS bootstrap, and an archiver listed in the archive
+	// SRV records can end up with itself as its only peer. algod finds relays and archivers through DNS on its own.
+	done := pu.StartProcess(algodCmd, "-d", algodDataDir)
+
+	if profile == "archiver" {
+		log.Printf("Skipping catchpoint catchup, archivers sync the full block history")
+	} else if envCatchup != "0" && !genesisUrlSet {
+		retryCount := 0
+		maxRetries := 10
+
+		// allow algod to start up before executing catchup command
+		time.Sleep(5 * time.Second)
+		for retryCount < maxRetries {
+			_, err := pu.ExecuteCommand(catchupCmd)
+			if err == nil {
+				break
 			}
-
-			log.Printf("Telemetry %s. Telemetry Name: %s", map[bool]string{true: "enabled", false: "disabled"}[telemetrySet], telemetryName)
-		}
-
-		done = pu.StartProcess(algodCmd, "-d", algodDataDir)
-
-		if envCatchup != "0" && !genesisUrlSet && profile != "archiver" {
-			retryCount := 0
-			maxRetries := 10
-
-			// allow algod to start up before executing catchup command
+			retryCount++
+			log.Printf("Retry %d/%d: Failed to execute catchup command, retrying in 5 seconds...", retryCount, maxRetries)
 			time.Sleep(5 * time.Second)
-			for retryCount < maxRetries {
-				_, err := pu.ExecuteCommand(catchupCmd)
-				if err == nil {
-					break
-				}
-				retryCount++
-				log.Printf("Retry %d/%d: Failed to execute catchup command, retrying in 5 seconds...", retryCount, maxRetries)
-				time.Sleep(5 * time.Second)
-			}
-			if retryCount == maxRetries {
-				log.Printf("Failed to execute catchup command after %d retries", maxRetries)
-				return
-			}
-		} else {
-			log.Printf("Skipping catchup execution as %s is set to 0", envCatchupVar)
 		}
+		if retryCount == maxRetries {
+			log.Printf("Failed to execute catchup command after %d retries", maxRetries)
+			return
+		}
+	} else {
+		log.Printf("Skipping catchup execution as %s is set to 0", envCatchupVar)
 	}
 
 	ticker := time.NewTicker(1 * time.Second)

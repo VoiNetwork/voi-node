@@ -22,24 +22,6 @@ func (nu NetworkIOUtils) IsPortOpen(address string) bool {
 	return true
 }
 
-func (nu NetworkIOUtils) LookupSRVRecords(network Network) ([]string, error) {
-	_, srvs, err := net.LookupSRV("archive", "tcp", network.ArchivalDNS)
-	if err != nil {
-		return nil, fmt.Errorf("failed to lookup SRV records: %v", err)
-	}
-
-	if len(srvs) == 0 {
-		return nil, fmt.Errorf("no SRV records found")
-	}
-
-	var records []string
-	for _, srv := range srvs {
-		records = append(records, fmt.Sprintf("%s:%d", srv.Target, srv.Port))
-	}
-
-	return records, nil
-}
-
 func (nu NetworkIOUtils) DownloadNetworkConfiguration(genesisURL, algodDataDir string) error {
 	if err := downloadFile(genesisURL, filepath.Join(algodDataDir, "genesis.json")); err != nil {
 		return fmt.Errorf("failed to download genesis.json: %w", err)
